@@ -499,7 +499,7 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
     [self show:nil];
     NSAlert *guide=[NSAlert new];
     guide.messageText=@"Mac 화면을 패드에 무선으로 표시하기";
-    guide.informativeText=@"1. Mac과 패드를 같은 네트워크에 연결하세요. Mac은 유선 LAN도 됩니다.\n2. 패드에서 SidePad를 열고 ‘Mac · 아이폰 화면 미러링’을 선택하세요.\n3. Mac 제어 센터의 ‘화면 미러링’에서 SidePad를 선택하세요. 디스플레이 설정의 추가 버튼으로도 연결할 수 있습니다.\n\n암호 요청 시 패드에 표시된 4자리를 입력하세요. 연결이 멈추면 취소하고 ‘암호 기억’을 끈 채 다시 시도하세요.\n\n무선 연결은 macOS에서 관리합니다. 이 창의 ‘연결 시작’은 USB용입니다.";
+    guide.informativeText=@"1. Mac과 패드를 같은 네트워크에 연결하세요. Mac은 유선 LAN도 됩니다.\n2. 패드에서 SidePad를 열고 ‘무선 미러링’을 선택하세요.\n3. Mac 제어 센터의 ‘화면 미러링’에서 SidePad를 선택하세요. 디스플레이 설정의 추가 버튼으로도 연결할 수 있습니다.\n\n암호 요청 시 패드에 표시된 4자리를 입력하세요. 연결이 멈추면 취소하고 ‘암호 기억’을 끈 채 다시 시도하세요.\n\n무선 연결은 macOS에서 관리합니다. 이 창의 ‘연결 시작’은 USB용입니다.";
     [guide addButtonWithTitle:@"디스플레이 설정 열기"];
     [guide addButtonWithTitle:@"닫기"];
     if ([guide runModal]==NSAlertFirstButtonReturn) [self displays:nil];

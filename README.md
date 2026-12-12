@@ -4,13 +4,19 @@
 
 **안드로이드 패드를 Mac의 USB 확장 모니터로 사용하거나 Mac과 아이폰 화면을 무선으로 표시합니다.**
 
-A native macOS + Android app for a wired second display and an opt-in Mac and iPhone AirPlay receiver, with a separate low-latency cursor channel, pen input and finger touch in Mac USB mode.
+Use your Android tablet as a second display for your Mac over USB-C, or mirror a Mac or iPhone wirelessly with AirPlay.
 
-**Mac · 아이폰 화면 미러링**을 패드에서 선택하고 Mac 또는 아이폰의 **제어 센터 → 화면 미러링 → SidePad**를 누르세요. Mac 앱의 **Wi-Fi 미러링**에서 안내를 읽고 디스플레이 설정을 열 수도 있습니다.
+- **Wireless mirroring** — [Install the APK](https://github.com/studioprxs-cmd/sidepad/releases/latest/download/SidePad.apk) on Android 9 or newer. On the same network, open Wireless mirroring, then select SidePad in Control Center → Screen Mirroring. Enter the code shown on the tablet if prompted.
+- **Mac display** — [Get the Mac app](https://github.com/studioprxs-cmd/sidepad/releases/latest/download/SidePad-macOS.zip) for Apple silicon and macOS 14 or later. Install ADB, authorize USB debugging on the tablet, then connect with a data cable. Touch and pen input require Accessibility permission.
+- **Updates** — On Android 10 or newer, SidePad checks for stable versions and downloads verified APKs on unmetered networks. Open Downloads and approve installation. Open SidePad once after reboot to resume background checks.
 
-1.14는 기존 Mac 앱의 업데이트 확인에서도 받을 수 있는 정식 배포입니다. AirPlay는 제한된 기기에서 확인한 미리보기 기능입니다. [사용법·빌드·검증 범위](docs/AirPlay-preview.md)
+![SidePad on an Android tablet](docs/sidepad-home-en.png)
 
-현재 버전 **1.14** · [변경 내역](CHANGELOG.md)
+**무선 미러링**을 패드에서 선택하고 Mac 또는 아이폰의 **제어 센터 → 화면 미러링 → SidePad**를 누르세요. Mac 앱의 **Wi-Fi 미러링**에서 안내를 읽고 디스플레이 설정을 열 수도 있습니다.
+
+1.15는 기존 Mac 앱의 업데이트 확인에서도 받을 수 있는 정식 배포입니다. AirPlay는 제한된 기기에서 확인한 미리보기 기능입니다. [사용법·빌드·검증 범위](docs/AirPlay-preview.md)
+
+현재 버전 **1.15** · [변경 내역](CHANGELOG.md)
 
 **[배포 페이지](https://github.com/studioprxs-cmd/sidepad/releases/latest)** · [Mac 앱 다운로드](https://github.com/studioprxs-cmd/sidepad/releases/latest/download/SidePad-macOS.zip) · [Android APK 다운로드](https://github.com/studioprxs-cmd/sidepad/releases/latest/download/SidePad.apk)
 
@@ -34,7 +40,7 @@ Mac 앱 하단의 **버그 신고 · 문의** 또는 SidePad 메뉴에서 메일
 | 항목 | 지원 범위 |
 | --- | --- |
 | Mac USB 화면 | 확장 모니터 또는 주 화면 복제 |
-| Mac · 아이폰 화면 미러링 | 같은 네트워크에서 AirPlay 화면·소리 수신. 패드에서 연결 코드를 확인하고 Mac 또는 아이폰 제어 센터에서 연결 |
+| 무선 미러링 | 같은 네트워크에서 AirPlay 화면·소리 수신. 패드에서 연결 코드를 확인하고 Mac 또는 아이폰 제어 센터에서 연결 |
 | 해상도 | 패드 지원 모드 자동 선택 또는 숫자로 직접 선택. 연결 중 변경 가능 |
 | Retina | 폭 2000픽셀을 넘는 확장 화면은 2배 픽셀로 표시. 예: 2944 × 1840 → 1472 × 920 작업 공간 |
 | 주사율 | 같은 패널 해상도에서 지원하는 모드를 선택하며 커서는 최대 120Hz |
@@ -48,12 +54,12 @@ Mac 앱 하단의 **버그 신고 · 문의** 또는 SidePad 메뉴에서 메일
 
 ## 설치와 사용
 
-### Mac · 아이폰 화면 미러링
+### 무선 미러링
 
 Android 9 이상 패드에 최신 SidePad.apk를 설치합니다.
 
 1. Mac 또는 아이폰과 안드로이드 패드를 같은 네트워크에 연결합니다.
-2. 패드에서 SidePad를 열고 ‘Mac · 아이폰 화면 미러링’을 선택합니다.
+2. 패드에서 SidePad를 열고 ‘무선 미러링’을 선택합니다.
 3. Mac 또는 아이폰의 제어 센터 → 화면 미러링 → ‘SidePad · 패드 모델명’을 선택합니다.
 4. 암호를 요청하면 패드에 현재 표시된 4자리 코드를 입력합니다. 수신기를 다시 열면 코드가 바뀔 수 있습니다.
 5. Mac에서 연결이 멈추면 취소하고 기기를 다시 선택하세요. ‘암호 기억’을 끄고 현재 코드를 입력하세요.
@@ -84,7 +90,11 @@ Mac에서 **중지**를 누른 경우에는 같은 연결의 재시도가 중지
 
 실행 시와 6시간마다 공식 배포를 자동 확인합니다. 새 버전이 있으면 Mac 창과 SidePad 메뉴에 **업데이트 가능 · 버전**이 표시됩니다. **나중에**를 선택해도 표시는 유지되며, 확인에 실패하면 기존 표시를 유지하고 15분 간격으로 재시도합니다.
 
-Mac 앱에서 업데이트 확인 → 업데이트 설치를 누르면 앱을 교체하고 다시 엽니다. USB로 연결된 패드 앱은 Mac의 연결 시작 시 자동으로 설치한 뒤 버전을 확인합니다. 패드가 Wi-Fi 미러링 화면이면 자동 전환을 보류합니다. 무선 사용을 마치고 Mac에서 연결 시작을 누르세요. 패드 1.14부터는 연결 방식 화면을 열 때도 GitHub의 정식 APK를 확인합니다. 확인에 성공하면 6시간, 실패하면 15분 뒤부터 다시 확인합니다. 새 버전이 있으면 ‘업데이트 받기’를 눌러 브라우저에서 내려받고 안드로이드 설치 화면에서 승인하세요. 기존 앱은 삭제하지 마세요.
+Mac 앱에서 업데이트 확인 → 업데이트 설치를 누르면 앱을 교체하고 다시 엽니다. USB로 연결된 패드 앱은 Mac의 연결 시작 시 자동으로 설치한 뒤 버전을 확인합니다. 패드가 Wi-Fi 미러링 화면이면 자동 전환을 보류합니다. 무선 사용을 마치고 Mac에서 연결 시작을 누르세요.
+
+패드의 ‘자동 업데이트’ 스위치는 기본으로 켜져 있습니다. Android 10 이상에서는 앱을 연 뒤 데이터 요금이 없는 네트워크에서 약 6시간 간격으로 정식 버전을 확인합니다. 기기를 재부팅한 뒤에는 SidePad를 한 번 열어 주세요. 배터리 절약 설정이나 화면 전송 중에는 확인이 늦어질 수 있습니다.
+
+새 APK는 크기, SHA-256, 앱 식별자, 버전과 서명을 확인한 후 다운로드 폴더에 저장합니다. 패드에서 ‘다운로드 열기’를 누르고 SidePad-버전.apk를 선택한 뒤 설치를 승인하세요. Android 9에서는 ‘업데이트 받기’로 브라우저에서 내려받습니다. 기존 앱은 삭제하지 마세요.
 
 업데이트 확인에는 인터넷이 필요합니다. Mac은 공식 GitHub의 최신 정식 배포만 확인하며 파일 크기, SHA-256, 앱 식별자·버전·서명을 검사한 뒤 교체합니다. 확인·다운로드·검증 실패 시 기존 앱을 유지하며, 교체 실패 시 이전 앱을 복원합니다. 앱과 앱이 있는 폴더에 쓰기 권한이 필요합니다. 다운로드와 설치는 사용자가 버튼을 눌러 시작합니다.
 

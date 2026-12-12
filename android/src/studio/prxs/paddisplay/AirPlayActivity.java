@@ -23,10 +23,12 @@ import android.widget.TextView;
 
 /** Visible-only receiver: leaving the activity withdraws discovery and stops native sockets/audio. */
 public final class AirPlayActivity extends Activity implements SurfaceHolder.Callback {
+    private String tr(String ko,String en){return PadStyle.local(this,ko,en);}
     private final Handler ui=new Handler(Looper.getMainLooper());
     private SurfaceView surface;
     private FrameLayout root;
-    private LinearLayout panel;
+    private View panel;
+    private TextView code,step;
     private TextView heading,details;
     private boolean resumed,hasSurface;
     private int width=16,height=9;
@@ -50,19 +52,45 @@ public final class AirPlayActivity extends Activity implements SurfaceHolder.Cal
         root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);
         surface=new SurfaceView(this);surface.getHolder().addCallback(this);root.addView(surface,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->fit());
-        panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(40),dp(24),dp(40),dp(24));panel.setGravity(Gravity.CENTER);panel.setBackgroundColor(0xf00b1020);
-        heading=new TextView(this);heading.setTextColor(Color.WHITE);heading.setTextSize(28);heading.setTypeface(null,Typeface.BOLD);heading.setGravity(Gravity.CENTER);panel.addView(heading);
-        details=new TextView(this);details.setTextColor(0xffbdcae2);details.setTextSize(17);details.setGravity(Gravity.CENTER);details.setPadding(0,dp(14),0,dp(14));panel.addView(details);
-        LinearLayout buttons=new LinearLayout(this);buttons.setGravity(Gravity.CENTER);
-        Button retry=new Button(this);retry.setText("다시 시도");retry.setOnClickListener(v->{stopReceiver();startIfReady();});buttons.addView(retry);
-        Button wifi=new Button(this);wifi.setText("Wi-Fi 설정");wifi.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)));buttons.addView(wifi);
-        Button modes=new Button(this);modes.setText("연결 방식");modes.setOnClickListener(v->onBackPressed());buttons.addView(modes);panel.addView(buttons);
-        root.addView(panel,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));setContentView(root);
+        PadStyle style=new PadStyle(this);
+        FrameLayout backdrop=new FrameLayout(this);style.canvas(backdrop);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
+        backdrop.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout box=style.column();box.setGravity(Gravity.CENTER);
+        box.setPadding(dp(24),dp(24),dp(24),dp(24));
+        scroll.addView(box,new FrameLayout.LayoutParams(-1,-2));
+        boolean compact=getResources().getConfiguration().screenHeightDp<580;
+        LinearLayout card=style.column();card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(24),dp(compact?18:32),dp(24),dp(compact?18:32));
+        card.setBackground(style.fill(0xff242248,0xff131d34,30,0x557f82df));
+        step=style.label("AirPlay",15,PadStyle.LILAC,true);card.addView(step);
+        card.addView(new PadStyle.Artwork(this,true),-1,dp(compact?78:148));
+        heading=style.label("",compact?24:32,PadStyle.INK,true);
+        heading.setGravity(Gravity.CENTER);card.addView(heading);style.space(card,12);
+        code=style.label("",compact?36:48,PadStyle.BLUE,true);
+        code.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);code.setLetterSpacing(.15f);
+        code.setPadding(dp(28),dp(6),dp(18),dp(6));code.setBackground(style.fill(0xff122038,0xff10192e,16,0x5574deff));
+        card.addView(code);
+        details=style.label("",compact?14:17,PadStyle.MUTED,false);
+        details.setGravity(Gravity.CENTER);details.setLineSpacing(dp(5),1);
+        details.setPadding(0,dp(14),0,dp(20));card.addView(details);
+        LinearLayout buttons=getResources().getConfiguration().screenWidthDp<530?style.column():style.row();
+        buttons.setGravity(Gravity.CENTER);
+        Button modes=style.action(tr("연결 방식","Back"),false);modes.setOnClickListener(v->onBackPressed());buttons.addView(modes);
+        style.space(buttons,10);
+        Button wifi=style.action(tr("Wi-Fi 설정","Wi-Fi settings"),false);wifi.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)));buttons.addView(wifi);
+        style.space(buttons,10);
+        Button retry=style.action(tr("다시 시도","Retry"),true);retry.setOnClickListener(v->{stopReceiver();startIfReady();});buttons.addView(retry);
+        card.addView(buttons);
+        int maxWidth=Math.min(dp(810),getResources().getDisplayMetrics().widthPixels-dp(48));
+        box.addView(card,new LinearLayout.LayoutParams(maxWidth,-2));
+        panel=backdrop;root.addView(panel,new FrameLayout.LayoutParams(-1,-1));setContentView(root);
         connectivity=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
-        show("Mac · 아이폰 화면 미러링","AirPlay 수신기를 시작하고 있습니다.");
+        show(tr("Mac · 아이폰 화면 미러링","Wireless mirroring"),tr("AirPlay 수신기를 시작하고 있습니다.","Starting the AirPlay receiver."));
     }
-    @Override protected void onResume(){super.onResume();resumed=true;observedNetwork=connectivity.getActiveNetwork();connectivity.registerDefaultNetworkCallback(networkChanges);startIfReady();}
-    @Override protected void onPause(){resumed=false;ui.removeCallbacks(restart);try{connectivity.unregisterNetworkCallback(networkChanges);}catch(RuntimeException ignored){}stopReceiver();super.onPause();}
+    @Override protected void onResume(){super.onResume(); TabletUpdater.displaying=true; UpdateJob.schedule(this);resumed=true;observedNetwork=connectivity.getActiveNetwork();connectivity.registerDefaultNetworkCallback(networkChanges);startIfReady();}
+    @Override protected void onPause(){resumed=false;ui.removeCallbacks(restart);try{connectivity.unregisterNetworkCallback(networkChanges);}catch(RuntimeException ignored){}stopReceiver();TabletUpdater.displaying=false; super.onPause();}
     @Override protected void onDestroy(){ui.removeCallbacksAndMessages(null);super.onDestroy();}
     @Override public void onBackPressed(){stopReceiver();startActivity(new Intent(this,HomeActivity.class).putExtra("choose",true));finish();}
     @Override public void surfaceCreated(SurfaceHolder holder){hasSurface=true;startIfReady();}
@@ -74,8 +102,8 @@ public final class AirPlayActivity extends Activity implements SurfaceHolder.Cal
     }
     private void startIfReady(){
         if(!resumed || !hasSurface || session!=null)return;
-        if(!networkReady()){show("Wi-Fi에 연결해 주세요","Mac 또는 아이폰과 패드를 같은 네트워크에 연결한 뒤 ‘다시 시도’를 누르세요.");return;}
-        show("AirPlay 준비 중","패드 이름과 연결 코드를 준비하고 있습니다.");
+        if(!networkReady()){show(tr("Wi-Fi에 연결해 주세요","Connect to Wi-Fi"),tr("Mac 또는 아이폰과 패드를 같은 네트워크에 연결한 뒤 ‘다시 시도’를 누르세요.","Connect both devices to the same network and tap Retry."));return;}
+        show(tr("AirPlay 준비 중","Preparing AirPlay"),tr("패드 이름과 연결 코드를 준비하고 있습니다.","Getting your device name and code."));
         advertised=false; streaming=false; pairingCode="";
         final AirPlaySession[] owner=new AirPlaySession[1];
         AirPlaySession.Listener listener=new AirPlaySession.Listener(){
@@ -85,20 +113,25 @@ public final class AirPlayActivity extends Activity implements SurfaceHolder.Cal
             public void waiting(){post(()->{streaming=false;waitingScreen();});}
             public void size(int w,int h){post(()->{width=w;height=h;fit();});}
             public void rendered(){post(()->{streaming=true;panel.setVisibility(View.GONE);});}
-            public void error(String message){post(()->show("연결을 확인해 주세요",message));}
+            public void error(String message){post(()->show(tr("연결을 확인해 주세요","Check your connection"),message));}
         };
         session=owner[0]=new AirPlaySession(this,surface.getHolder().getSurface(),listener);session.start();
     }
     private void stopReceiver(){AirPlaySession old=session;session=null;if(old!=null)old.close();}
     private void waitingScreen(){
         if(!advertised || streaming)return;
-        show(receiverName+(pairingCode.isEmpty()?"":"\n연결 코드  "+pairingCode),
-            "같은 네트워크에서 Mac 또는 아이폰의 제어 센터를 여세요.\n"
-            +"화면 미러링 → 위 기기 이름을 선택하세요.\n"
-            +"암호를 요청하면 현재 표시된 4자리를 입력하세요.\n"
-            +"Mac에서 연결이 멈추면 취소 후 다시 선택하고 ‘암호 기억’을 끄세요.");
+        show(receiverName,tr("Mac 또는 아이폰 제어 센터에서 ‘화면 미러링’을 열고 위 기기를 선택하세요.\n","Open Screen Mirroring in Control Center on your Mac or iPhone and choose this device.\n")
+            +tr("암호를 요청하면 위 4자리를 입력하세요. Mac의 ‘암호 기억’은 꺼 두세요.","Enter the code above if prompted. Leave Remember Password off on Mac."));
+        step.setText(tr("AirPlay   ·   연결 대기 중","AirPlay   ·   Ready to connect"));
+        code.setText(pairingCode);
+        code.setContentDescription(tr("연결 코드  ","Pairing code  ")+pairingCode);
+        code.setVisibility(pairingCode.isEmpty()?View.GONE:View.VISIBLE);
     }
-    private void show(String title,String message){heading.setText(title);details.setText(message);panel.setVisibility(View.VISIBLE);}
+    private void show(String title,String message){
+        step.setText("AirPlay");
+        code.setVisibility(View.GONE);code.setText("");code.setContentDescription(null);
+        heading.setText(title);details.setText(message);panel.setVisibility(View.VISIBLE);
+    }
     private void fit(){
         if(root.getWidth()==0 || root.getHeight()==0 || width<1 || height<1)return;
         int w=root.getWidth(),h=Math.round(w*(float)height/width);

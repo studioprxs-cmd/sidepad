@@ -89,12 +89,15 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         root.addView(cursor, new FrameLayout.LayoutParams(-1, -1));
         status = new TextView(this);
         status.setTextColor(0xffe6ebf5); status.setTextSize(18); status.setGravity(Gravity.CENTER);
-        status.setBackgroundColor(0xcc111827);
+        PadStyle style=new PadStyle(this);
+        status.setBackground(style.fill(0xff152f4a,0xff121f39,24,0x6674deff));
+        status.setLineSpacing(style.dp(7),1);
         int pad = (int)(24 * getResources().getDisplayMetrics().density);
         status.setPadding(pad, pad, pad, pad);
-        root.addView(status, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        int maxWidth=Math.min(style.dp(660),getResources().getDisplayMetrics().widthPixels-style.dp(56));
+        root.addView(status, new FrameLayout.LayoutParams(maxWidth, -2, Gravity.CENTER));
         setContentView(root);
-        showStatus("SidePad\nUSB를 연결하고 맥에서 ‘연결 시작’을 누르세요.");
+        showStatus("SidePad\nUSB를 연결하고 Mac에서 ‘연결 시작’을 누르세요.");
         status.setOnClickListener(v -> openModes());
     }
     private void openModes() {
@@ -118,14 +121,14 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         Log.i("PadDisplay","requested-display-hz="+mode.getRefreshRate()+" mode="+mode.getModeId());
     }
     @Override protected void onResume() {
-        super.onResume(); resumed = true;
+        super.onResume(); TabletUpdater.displaying=true; UpdateJob.schedule(this); resumed = true;
         foregroundID = pendingLaunchID != null ? pendingLaunchID : UUID.randomUUID().toString();
         pendingLaunchID = null;
         // A recreated activity must not reuse an earlier Mac launch after a manual stop.
         getIntent().removeExtra("foreground");
         requestFastDisplay(); startIfReady();
     }
-    @Override protected void onPause() { resumed = false; stopSession(); super.onPause(); }
+    @Override protected void onPause() { resumed = false; stopSession(); TabletUpdater.displaying=false; super.onPause(); }
     @Override public void surfaceCreated(SurfaceHolder holder) {
         hasSurface = true;
         if(android.os.Build.VERSION.SDK_INT>=30) holder.getSurface().setFrameRate(

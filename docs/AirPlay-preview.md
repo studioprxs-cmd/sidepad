@@ -8,14 +8,14 @@ Android developer mode or USB cable is required for this mode.
 
 1. Connect the sender and Android tablet to the same local network.
    Guest networks with client isolation or multicast blocking may prevent discovery.
-2. Open SidePad on the tablet and select **Mac · 아이폰 화면 미러링**.
+2. Open SidePad on the tablet and select **Wireless mirroring** (무선 미러링).
 3. On the sender, select **SidePad · [tablet model]** in Screen Mirroring.
 4. If prompted, enter the current four-digit code from the tablet. Restarting
    the receiver may change this code. On a Mac retry, leave Remember Password off.
 5. Leaving the tablet activity stops discovery, streaming sockets and audio output.
    Opening the icon or pressing Back returns to the mode chooser.
 
-The Android chooser checks official GitHub release metadata at most every six hours after success, or 15 minutes after failure. It only opens the versioned APK in the browser on request.
+Automatic updates can be disabled on the home screen. On Android 10 and newer the system schedules a non-persistent check roughly every six hours on unmetered networks. Open SidePad after reboot to reschedule. The updater verifies size, SHA-256, package name, matching signing certificate and an increased version code before publishing the APK to Downloads. Users explicitly confirm installation. Android 9 uses a browser download. No install or boot permissions are requested.
 
 When the tablet's AirPlay activity is in front, automatic Mac startup defers
 USB installation and launch. Use the Mac Connect button after wireless use.
