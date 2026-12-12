@@ -32,6 +32,7 @@ public final class AirPlayActivity extends Activity implements SurfaceHolder.Cal
     private int width=16,height=9;
     private String receiverName="SidePad";
     private String pairingCode="";
+    private boolean advertised, streaming;
     private AirPlaySession session;
     private ConnectivityManager connectivity;
     private volatile Network observedNetwork;
@@ -58,7 +59,7 @@ public final class AirPlayActivity extends Activity implements SurfaceHolder.Cal
         Button modes=new Button(this);modes.setText("연결 방식");modes.setOnClickListener(v->onBackPressed());buttons.addView(modes);panel.addView(buttons);
         root.addView(panel,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));setContentView(root);
         connectivity=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
-        show("아이폰 화면 미러링","AirPlay 수신기를 시작하고 있습니다.");
+        show("Mac · 아이폰 화면 미러링","AirPlay 수신기를 시작하고 있습니다.");
     }
     @Override protected void onResume(){super.onResume();resumed=true;observedNetwork=connectivity.getActiveNetwork();connectivity.registerDefaultNetworkCallback(networkChanges);startIfReady();}
     @Override protected void onPause(){resumed=false;ui.removeCallbacks(restart);try{connectivity.unregisterNetworkCallback(networkChanges);}catch(RuntimeException ignored){}stopReceiver();super.onPause();}
@@ -73,23 +74,30 @@ public final class AirPlayActivity extends Activity implements SurfaceHolder.Cal
     }
     private void startIfReady(){
         if(!resumed || !hasSurface || session!=null)return;
-        if(!networkReady()){show("Wi-Fi에 연결해 주세요","아이폰과 패드를 같은 Wi-Fi에 연결한 뒤 ‘다시 시도’를 누르세요.");return;}
-        show("AirPlay 준비 중","아이폰에 앱을 설치하지 않아도 됩니다.");
-        pairingCode="";
+        if(!networkReady()){show("Wi-Fi에 연결해 주세요","Mac 또는 아이폰과 패드를 같은 네트워크에 연결한 뒤 ‘다시 시도’를 누르세요.");return;}
+        show("AirPlay 준비 중","패드 이름과 연결 코드를 준비하고 있습니다.");
+        advertised=false; streaming=false; pairingCode="";
         final AirPlaySession[] owner=new AirPlaySession[1];
         AirPlaySession.Listener listener=new AirPlaySession.Listener(){
             private void post(Runnable task){ui.post(()->{if(resumed && session==owner[0])task.run();});}
-            public void ready(String name){post(()->{receiverName=name;waitingScreen();});}
+            public void ready(String name){post(()->{receiverName=name;advertised=true;waitingScreen();});}
             public void pin(String code){post(()->{pairingCode=code;waitingScreen();});}
-            public void waiting(){post(()->waitingScreen());}
+            public void waiting(){post(()->{streaming=false;waitingScreen();});}
             public void size(int w,int h){post(()->{width=w;height=h;fit();});}
-            public void rendered(){post(()->panel.setVisibility(View.GONE));}
+            public void rendered(){post(()->{streaming=true;panel.setVisibility(View.GONE);});}
             public void error(String message){post(()->show("연결을 확인해 주세요",message));}
         };
         session=owner[0]=new AirPlaySession(this,surface.getHolder().getSurface(),listener);session.start();
     }
     private void stopReceiver(){AirPlaySession old=session;session=null;if(old!=null)old.close();}
-    private void waitingScreen(){show(receiverName+(pairingCode.isEmpty()?"":"\n연결 코드  "+pairingCode),"아이폰과 패드를 같은 Wi-Fi에 연결하세요.\n아이폰 제어 센터 → 화면 미러링 → 위 기기 이름 선택\n아이폰에서 비밀번호를 요구하면 위의 4자리 연결 코드를 입력하세요.\n\n뒤로 가기: 연결 방식 선택 · 앱을 나가면 연결 중지");}
+    private void waitingScreen(){
+        if(!advertised || streaming)return;
+        show(receiverName+(pairingCode.isEmpty()?"":"\n연결 코드  "+pairingCode),
+            "같은 네트워크에서 Mac 또는 아이폰의 제어 센터를 여세요.\n"
+            +"화면 미러링 → 위 기기 이름을 선택하세요.\n"
+            +"암호를 요청하면 현재 표시된 4자리를 입력하세요.\n"
+            +"Mac에서 연결이 멈추면 취소 후 다시 선택하고 ‘암호 기억’을 끄세요.");
+    }
     private void show(String title,String message){heading.setText(title);details.setText(message);panel.setVisibility(View.VISIBLE);}
     private void fit(){
         if(root.getWidth()==0 || root.getHeight()==0 || width<1 || height<1)return;

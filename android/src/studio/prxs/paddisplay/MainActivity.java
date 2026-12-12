@@ -408,7 +408,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                     if (!active.get()) { current.close(); break; }
                     OutputStream out = current.getOutputStream();
                     out.write(("PADDISPLAY/3 " + secret + " " + foreground + "\n").getBytes(StandardCharsets.UTF_8)); out.flush();
-                    DataInputStream input = new DataInputStream(current.getInputStream());
+                    DataInputStream input = new DataInputStream(new BufferedInputStream(current.getInputStream(), 8192));
                     current.setSoTimeout(10000);
                     int requestType=input.readUnsignedByte(),requestLength=input.readInt();
                     if(requestType!=14 || requestLength<2 || requestLength>16384)throw new Exception("Mac과 패드 앱을 함께 업데이트해 주세요.");
@@ -420,15 +420,15 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                     Log.i("PadDisplay","receiver-profile="+profile);
                     phase="stream";current.setSoTimeout(0);
                     reporter=new Thread(()->report(current,stats),"SidePad-ReceiverStatus");reporter.start();
+                    VideoPacketBuffer packets = new VideoPacketBuffer();
                     while (active.get()) {
                         int type = input.readUnsignedByte();
                         int length = input.readInt();
-                        if (length < 1 || length > 8 * 1024 * 1024) throw new Exception("잘못된 영상 패킷");
-                        byte[] data = new byte[length]; input.readFully(data);
+                        byte[] data = packets.read(input, length);
                         if (type == 1) {
                             if (decoder != null) continue;
                             phase="decoder";
-                            JSONObject config = new JSONObject(new String(data, StandardCharsets.UTF_8));
+                            JSONObject config = new JSONObject(new String(data, 0, length, StandardCharsets.UTF_8));
                             int w = config.getInt("width"), h = config.getInt("height");
                             int fps = config.optInt("fps", 60);
                             if (w < 16 || h < 16 || w > 4096 || h > 4096 || (fps!=30 && fps!=60)) throw new Exception("지원하지 않는 영상 설정");
@@ -480,9 +480,9 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                             do { index = decoder.dequeueInputBuffer(10000); } while (index < 0 && active.get());
                             if (index < 0) break;
                             ByteBuffer buffer = decoder.getInputBuffer(index);
-                            if (buffer == null || buffer.capacity() < data.length) throw new Exception("영상 버퍼 크기 초과");
-                            buffer.clear(); buffer.put(data);
-                            decoder.queueInputBuffer(index, 0, data.length, System.nanoTime()/1000, 0);
+                            if (buffer == null || buffer.capacity() < length) throw new Exception("영상 버퍼 크기 초과");
+                            buffer.clear(); buffer.put(data, 0, length);
+                            decoder.queueInputBuffer(index, 0, length, System.nanoTime()/1000, 0);
                             stats.received();phase="stream";
                         }
                     }

@@ -49,6 +49,12 @@ int main(void) {
         [updater checkInBackground];assert(requests==1 && !updater.busy); // Six-hour throttle.
         responseCode=503;[updater checkPresentingResult:NO];waitForCheck(updater);
         assert([updater.availableVersion isEqual:@"1.12"] && updater.alerts==0); // Offline retains badge.
+        [updater checkInBackground];assert(requests==2 && !updater.busy);
+        [updater setValue:[NSDate dateWithTimeIntervalSinceNow:-901] forKey:@"lastCheck"];
+        responseCode=200;release=fixture(@"1.14");[updater checkInBackground];waitForCheck(updater);
+        assert(requests==3 && [updater.availableVersion isEqual:@"1.14"]);
+        [updater setValue:[NSDate dateWithTimeIntervalSinceNow:-901] forKey:@"lastCheck"];
+        [updater checkInBackground];assert(requests==3 && !updater.busy);
         responseCode=200;release=fixture(@"1.11");[updater checkPresentingResult:NO];waitForCheck(updater);
         assert(updater.availableVersion==nil && [title isEqual:@"업데이트 확인"] && updater.alerts==0);
         release=@{@"tag_name":@"v1.13",@"draft":@NO,@"prerelease":@NO,@"assets":@[]};

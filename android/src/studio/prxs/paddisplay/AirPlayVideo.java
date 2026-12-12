@@ -26,7 +26,8 @@ final class AirPlayVideo {
     private final MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
     private MediaCodec codec;
     private volatile boolean closed;
-    private boolean pumping,firstFrame;
+    private boolean firstFrame;
+    private final AirPlayDrain schedule = new AirPlayDrain();
     private long configuredGeneration=-1;
     private AirPlayFrames.Frame pending;
     private String decoderName="";
@@ -43,13 +44,18 @@ final class AirPlayVideo {
     // Coalesce worker wakeups as well as bounding compressed data.
     private final java.util.concurrent.atomic.AtomicBoolean kickQueued=new java.util.concurrent.atomic.AtomicBoolean();
     private final Runnable kick=this::kickPump;
-    private void kickPump(){kickQueued.set(false);if(!closed && !pumping){pumping=true;worker.post(pump);}}
+    private void kickPump(){
+        kickQueued.set(false);
+        if (closed) return;
+        worker.removeCallbacks(pump);
+        pump.run();
+    }
     void frame(byte[] data,long timeNs){
         if(closed || !frames.offer(data,timeNs))return;
         if(kickQueued.compareAndSet(false,true))worker.post(kick);
     }
     private final Runnable pump=new Runnable(){public void run(){
-        if(closed){pumping=false;return;}
+        if(closed)return;
         try{
             for(int n=0;n<4;n++){
                 if(pending!=null && pending.generation!=frames.generation())pending=null;
@@ -61,7 +67,9 @@ final class AirPlayVideo {
                 ByteBuffer input=codec.getInputBuffer(index);
                 if(input==null || input.capacity()<pending.data.length)throw new IllegalStateException("영상 프레임이 디코더 입력보다 큽니다.");
                 input.clear();input.put(pending.data);latency.queued(pending,System.nanoTime());
-                codec.queueInputBuffer(index,0,pending.data.length,pending.timeUs,0);pending=null;
+                codec.queueInputBuffer(index,0,pending.data.length,pending.timeUs,0);
+                schedule.submitted(System.nanoTime());
+                pending=null;
             }
             if(codec!=null)drain();
             String report=latency.report(System.nanoTime(),frames.dropped);if(report!=null)Log.i("SidePad-AirPlay",report);
@@ -69,9 +77,10 @@ final class AirPlayVideo {
             Log.e("SidePad-AirPlay","decode failed: "+decoderName,error);
             if(!decoderName.isEmpty())failedDecoders.add(decoderName);
             releaseCodec();frames.recover();pending=null;
-            listener.error("영상 디코더를 복구하고 있습니다. 화면이 돌아오지 않으면 아이폰에서 다시 연결해 주세요.");
+            listener.error("영상 디코더를 복구하고 있습니다. 화면이 돌아오지 않으면 Mac 또는 아이폰에서 다시 연결해 주세요.");
         }
-        if(!closed && (codec!=null || pending!=null || frames.peek()!=null))worker.postDelayed(this,3);else pumping=false;
+        int delay = schedule.delayMs(pending != null || frames.peek() != null, System.nanoTime());
+        if (!closed && delay >= 0) worker.postDelayed(this, delay);
     }};
     private void createCodec(AirPlayFrames.Frame frame) throws Exception {
         String mime="video/avc";
@@ -118,14 +127,29 @@ final class AirPlayVideo {
                 if(format.containsKey("crop-right") && format.containsKey("crop-left"))w=format.getInteger("crop-right")-format.getInteger("crop-left")+1;
                 if(format.containsKey("crop-bottom") && format.containsKey("crop-top"))h=format.getInteger("crop-bottom")-format.getInteger("crop-top")+1;
                 listener.size(w,h);
-            }else if(index>=0){latency.ready(info.presentationTimeUs,System.nanoTime());if(latest>=0){codec.releaseOutputBuffer(latest,false);latency.discard(latestPts);}latest=index;latestPts=info.presentationTimeUs;}
+            }else if(index>=0){
+                if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                    codec.releaseOutputBuffer(index, false);
+                    continue;
+                }
+                schedule.output();
+                latency.ready(info.presentationTimeUs,System.nanoTime());if(latest>=0){codec.releaseOutputBuffer(latest,false);latency.discard(latestPts);}latest=index;latestPts=info.presentationTimeUs;}
             else break;
         }
         if(latest>=0)codec.releaseOutputBuffer(latest,true);
     }
-    void reset(){worker.post(()->{releaseCodec();frames.clear();pending=null;});}
+    void reset(){
+        // Invalidate the old session immediately. Clearing from a later worker
+        // callback could erase the next sender's first SPS and keyframe.
+        frames.clear();
+        long boundary = frames.generation();
+        worker.post(()->{
+            if (configuredGeneration < boundary) releaseCodec();
+            if (pending != null && pending.generation < boundary) pending = null;
+        });
+    }
     void close(){closed=true;worker.removeCallbacksAndMessages(null);worker.post(()->{releaseCodec();frames.clear();thread.quitSafely();});}
     private void releaseCodec(){
-        if(codec!=null){try{codec.stop();}catch(Exception ignored){}try{codec.release();}catch(Exception ignored){}codec=null;}firstFrame=false;configuredGeneration=-1;latency.reset();
+        if(codec!=null){try{codec.stop();}catch(Exception ignored){}try{codec.release();}catch(Exception ignored){}codec=null;}firstFrame=false;configuredGeneration=-1;schedule.reset();latency.reset();
     }
 }

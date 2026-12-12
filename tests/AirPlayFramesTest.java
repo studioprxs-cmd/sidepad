@@ -38,6 +38,15 @@ public final class AirPlayFramesTest {
         check(next.generation==queue.generation() && queue.size()==0,"atomic dequeue");
         long generation=queue.generation();queue.offer(LANDSCAPE,4000);
         check(queue.generation()==generation,"identical SPS must not restart decoder");
+        queue.offer(nal(5),5000);queue.offer(nal(1),6000);
+        long dropped=queue.dropped;
+        byte[] inline=new byte[LANDSCAPE.length+16];
+        System.arraycopy(LANDSCAPE,0,inline,0,LANDSCAPE.length);
+        System.arraycopy(nal(8),0,inline,LANDSCAPE.length,8);
+        System.arraycopy(nal(5),0,inline,LANDSCAPE.length+8,8);
+        check(queue.offer(inline,7000) && queue.peek().data==inline,"do not duplicate inline headers");
+        check(queue.size()==1 && queue.dropped==dropped+2,"catch up at an independent frame");
+        check(!queue.offer(new byte[AirPlayFrames.MAX_FRAME+1],8000) && !queue.offer(nal(1),9000),"lost picture requires fresh IDR");
         System.out.println("AirPlay frame queue: passed (rotation, SPS crop, format generations, keyframe recovery)");
     }
 }

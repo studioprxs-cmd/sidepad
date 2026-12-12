@@ -1,6 +1,5 @@
 package studio.prxs.paddisplay;
 
-import java.io.ByteArrayOutputStream;
 import java.util.ArrayDeque;
 
 /** Bounded compressed-frame queue. Recover after overflow only at a complete GOP boundary. */
@@ -17,14 +16,15 @@ final class AirPlayFrames {
     private long generation;
     private int bytes;
     private boolean waiting=true;
-    long dropped;
+    volatile long dropped;
 
     synchronized boolean offer(byte[] data,long timeNs) {
         return offer(data,timeNs,System.nanoTime());
     }
     synchronized boolean offer(byte[] data,long timeNs,long receivedNs) {
-        if(data==null || data.length<4 || data.length>MAX_FRAME)return false;
-        boolean idr=false,picture=false;
+        if(data==null || data.length<4)return false;
+        if(data.length>MAX_FRAME){recover();dropped++;return false;}
+        boolean idr=false,picture=false,inlineSps=false,inlinePps=false;
         for(int i=0;i<data.length-3;) {
             int prefix=startCode(data,i);
             if(prefix==0){i++;continue;}
@@ -33,26 +33,34 @@ final class AirPlayFrames {
             int end=header+1;
             while(end<data.length && startCode(data,end)==0)end++;
             if(type==7){
+                if(!picture)inlineSps=true;
                 byte[] next=nal(data,i,end);AvcFormat parsed=next.length<=65536?AvcFormat.parse(next):null;
                 if(parsed==null)return false;
                 if(!java.util.Arrays.equals(sps,next)){recover();generation++;sps=next;format=parsed;}
             }
-            if(type==8){byte[] next=nal(data,i,end);if(next.length>65536)return false;if(!java.util.Arrays.equals(pps,next)){recover();generation++;pps=next;}}
+            if(type==8){if(!picture && inlineSps)inlinePps=true;byte[] next=nal(data,i,end);if(next.length>65536)return false;if(!java.util.Arrays.equals(pps,next)){recover();generation++;pps=next;}}
             if(type==5)idr=true;
             if(type==1 || type==5)picture=true;
             i=end;
         }
         if(!picture)return false; // Keep parameter sets, submit them together with the next IDR.
-        if(queue.size()>=MAX_FRAMES || bytes+data.length>MAX_BYTES)recover();
+        if (idr && sps != null && pps != null && !(inlineSps && inlinePps)
+                && sps.length + pps.length + data.length > MAX_FRAME) {
+            recover(); dropped++; return false;
+        }
+        // A new IDR decodes independently. Retire stale queued frames only
+        // at that boundary, never in the middle of a reference chain.
+        if (queue.size() >= MAX_FRAMES || bytes + data.length > MAX_BYTES
+                || (idr && queue.size() >= 2)) recover();
         if(waiting && (!idr || sps==null || pps==null)){dropped++;return false;}
         byte[] frame=data;
-        if(idr && sps!=null && pps!=null){
-            ByteArrayOutputStream out=new ByteArrayOutputStream(sps.length+pps.length+data.length);
-            out.write(sps,0,sps.length);out.write(pps,0,pps.length);out.write(data,0,data.length);frame=out.toByteArray();
-            if(frame.length>MAX_FRAME){dropped++;return false;}
+        if(idr && sps!=null && pps!=null && !(inlineSps && inlinePps)){
+            frame = new byte[sps.length + pps.length + data.length];
+            System.arraycopy(sps,0,frame,0,sps.length);
+            System.arraycopy(pps,0,frame,sps.length,pps.length);
+            System.arraycopy(data,0,frame,sps.length+pps.length,data.length);
         }
         if(bytes+frame.length>MAX_BYTES)recover();
-        if(waiting && !idr){dropped++;return false;}
         if(idr)waiting=false;
         queue.addLast(new Frame(frame,timeNs/1000,receivedNs,generation,format,sps,pps));bytes+=frame.length;return true;
     }

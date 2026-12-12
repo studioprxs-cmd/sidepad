@@ -60,11 +60,14 @@ public final class AirPlaySession {
             bridge.nativeSetH265Enabled(next,false);
             bridge.nativeSetHlsEnabled(next,false); // Screen mirroring only; do not advertise an unimplemented HLS player.
             bridge.nativeSetCodecs(next,true,true);
-            bridge.nativeSetAudioEnabled(next,true);
+            bridge.nativeSetFeature(next,NativeBridge.FEATURE_MIRRORING,true);
+            bridge.nativeSetFeature(next,NativeBridge.FEATURE_AUDIO,true);
             bridge.nativeSetDisplaySize(next,1920,1080,60);
             bridge.nativeSetPlist(next,"maxFPS",60);
             bridge.nativeSetPlist(next,"overscanned",0);
-            bridge.nativeServerAudioConfigure(next,0,95,0,false,true,true,false);
+            // Prefer MediaCodec; the engine falls back to FFmpeg when the platform decoder cannot start.
+            if(!bridge.nativeServerAudioConfigure(next,0,95,0,false,false,true,true,false))
+                throw new IllegalStateException("AirPlay 오디오 설정을 적용하지 못했습니다.");
             int port=bridge.nativeStart(next,7000);
             if(port<1)throw new IllegalStateException("AirPlay 수신 포트를 열지 못했습니다. 다른 수신 앱을 종료한 뒤 다시 시도하세요.");
             final Map<String,String> raop=bridge.nativeGetRaopTxtRecords(next),airplay=bridge.nativeGetAirplayTxtRecords(next);
@@ -117,8 +120,8 @@ public final class AirPlaySession {
         Log.i("SidePad-AirPlay","audio-format="+type+" screen="+screen);
     }
     public void onVideoSize(float srcW,float srcH,float w,float h){if(!closed.get())video.size((int)w,(int)h);}
-    public void onVolumeChange(float volume){} // Device volume keys control playout; never leave the tablet muted on disconnect.
-    public float onClientVolume(){int max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);return max==0?-144f:-30f+30f*audio.getStreamVolume(AudioManager.STREAM_MUSIC)/max;}
+    public void onClientVolume(float volume){} // Device volume keys control playout; never leave the tablet muted on disconnect.
+    public float onClientVolumeQuery(){int max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);return max==0?-144f:-30f+30f*audio.getStreamVolume(AudioManager.STREAM_MUSIC)/max;}
     public void onAudioTeardown(){synchronized(audioLock){if(!closed.get() && handle!=0)bridge.nativeServerAudioStop(handle);}}
     public void onConnectionInit(){if(!closed.get())connections.incrementAndGet();}
     public void onConnectionDestroy(){if(!closed.get() && connections.updateAndGet(n->Math.max(0,n-1))==0){video.reset();onAudioTeardown();listener.waiting();}}

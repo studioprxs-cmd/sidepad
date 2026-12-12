@@ -42,3 +42,16 @@ static BOOL PDVerifyUpdateData(NSData *data, NSDictionary *info) {
     for (NSUInteger i=0;i<sizeof(digest);i++) [hex appendFormat:@"%02x",digest[i]];
     return [hex isEqualToString:info[@"sha256"]];
 }
+
+// "cmd package list" uses a substring filter. Match the full application ID
+// to avoid accepting the version of a companion, preview or test package.
+static NSInteger PDAndroidVersionCode(NSString *packages) {
+    NSRegularExpression *pattern = [NSRegularExpression regularExpressionWithPattern:
+        @"(?m)^package:studio\\.prxs\\.paddisplay[ \\t]+versionCode:([0-9]{1,10})[ \\t]*\\r?$" options:0 error:NULL];
+    NSTextCheckingResult *match = [pattern firstMatchInString:packages options:0 range:NSMakeRange(0,packages.length)];
+    return match ? [[packages substringWithRange:[match rangeAtIndex:1]] integerValue] : 0;
+}
+
+static BOOL PDAirPlayInForeground(NSString *activities) {
+    return PDMatches(activities,@"(?m)^[ \\t]*(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:][^\\n]*studio\\.prxs\\.paddisplay/(?:studio\\.prxs\\.paddisplay)?\\.AirPlayActivity\\b");
+}

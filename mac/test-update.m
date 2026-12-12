@@ -23,6 +23,11 @@ int main(void) {
         asset[@"browser_download_url"]=@"https://github.com/studioprxs-cmd/sidepad/releases/download/v1.9/SidePad-macOS.zip";
         asset[@"digest"]=NSNull.null; assert(!PDUpdateInfo(release));
         assert(!PDUpdateInfo(NSNull.null)); assert(!PDUpdateInfo(@{}));
+        assert(PDAndroidVersionCode(@"package:studio.prxs.paddisplay.test versionCode:19\npackage:studio.prxs.paddisplay versionCode:18\r\n")==18);
+        assert(PDAndroidVersionCode(@"package:studio.prxs.paddisplay versionCode:19\n")==19);
+        assert(!PDAndroidVersionCode(@"package:studio.prxs.paddisplay.preview versionCode:19"));
+        assert(PDAirPlayInForeground(@"  topResumedActivity=ActivityRecord{123 u0 studio.prxs.paddisplay/.AirPlayActivity t70}"));
+        assert(!PDAirPlayInForeground(@"topResumedActivity=ActivityRecord{12 u0 studio.prxs.paddisplay/.MainActivity t70}\n Hist #1 studio.prxs.paddisplay/.AirPlayActivity"));
         puts("Update tests passed (version order, origin, complete release, SHA-256, corruption)");
     }
 }

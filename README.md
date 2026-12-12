@@ -2,15 +2,15 @@
 
 # SidePad
 
-**안드로이드 패드를 Mac의 USB 확장 모니터나 아이폰 화면 미러링 화면으로 사용합니다.**
+**안드로이드 패드를 Mac의 USB 확장 모니터로 사용하거나 Mac과 아이폰 화면을 무선으로 표시합니다.**
 
-A native macOS + Android app for a wired second display and an opt-in iPhone AirPlay receiver, with a separate low-latency cursor channel, pen input and finger touch in Mac USB mode.
+A native macOS + Android app for a wired second display and an opt-in Mac and iPhone AirPlay receiver, with a separate low-latency cursor channel, pen input and finger touch in Mac USB mode.
 
-**아이폰 화면 미러링** — 패드에서 해당 모드를 선택하고 아이폰의 **제어 센터 → 화면 미러링 → SidePad**로 연결합니다. 두 기기는 같은 Wi-Fi를 사용하며, 이 모드에는 Mac·USB 케이블·아이폰 앱·Android USB 디버깅이 필요하지 않습니다.
+**Mac · 아이폰 화면 미러링**을 패드에서 선택하고 Mac 또는 아이폰의 **제어 센터 → 화면 미러링 → SidePad**를 누르세요. Mac 앱의 **Wi-Fi 미러링**에서 안내를 읽고 디스플레이 설정을 열 수도 있습니다.
 
-1.12는 정식 배포이며 기존 Mac 앱의 업데이트 확인에서도 받을 수 있습니다. AirPlay 자체는 제한된 기기에서 확인한 미리보기 기능입니다. [사용법·빌드·검증 범위](docs/AirPlay-preview.md)
+1.14는 기존 Mac 앱의 업데이트 확인에서도 받을 수 있는 정식 배포입니다. AirPlay는 제한된 기기에서 확인한 미리보기 기능입니다. [사용법·빌드·검증 범위](docs/AirPlay-preview.md)
 
-현재 버전: **1.12** · [변경 내역](CHANGELOG.md)
+현재 버전 **1.14** · [변경 내역](CHANGELOG.md)
 
 **[배포 페이지](https://github.com/studioprxs-cmd/sidepad/releases/latest)** · [Mac 앱 다운로드](https://github.com/studioprxs-cmd/sidepad/releases/latest/download/SidePad-macOS.zip) · [Android APK 다운로드](https://github.com/studioprxs-cmd/sidepad/releases/latest/download/SidePad.apk)
 
@@ -34,7 +34,7 @@ Mac 앱 하단의 **버그 신고 · 문의** 또는 SidePad 메뉴에서 메일
 | 항목 | 지원 범위 |
 | --- | --- |
 | Mac USB 화면 | 확장 모니터 또는 주 화면 복제 |
-| 아이폰 화면 미러링 | 같은 Wi-Fi에서 AirPlay 화면·소리 수신. 패드에서 연결 코드를 확인하고 아이폰 제어 센터에서 연결 |
+| Mac · 아이폰 화면 미러링 | 같은 네트워크에서 AirPlay 화면·소리 수신. 패드에서 연결 코드를 확인하고 Mac 또는 아이폰 제어 센터에서 연결 |
 | 해상도 | 패드 지원 모드 자동 선택 또는 숫자로 직접 선택. 연결 중 변경 가능 |
 | Retina | 폭 2000픽셀을 넘는 확장 화면은 2배 픽셀로 표시. 예: 2944 × 1840 → 1472 × 920 작업 공간 |
 | 주사율 | 같은 패널 해상도에서 지원하는 모드를 선택하며 커서는 최대 120Hz |
@@ -48,14 +48,18 @@ Mac 앱 하단의 **버그 신고 · 문의** 또는 SidePad 메뉴에서 메일
 
 ## 설치와 사용
 
-### 아이폰 화면 미러링
+### Mac · 아이폰 화면 미러링
 
-1. Android 9 이상 패드에 최신 `SidePad.apk`를 설치하고 아이폰과 같은 Wi-Fi에 연결합니다.
-2. 패드에서 SidePad를 열고 **아이폰 화면 미러링**을 선택합니다.
-3. 아이폰의 **제어 센터 → 화면 미러링 → SidePad · 패드 모델명**을 선택합니다. 비밀번호를 요청하면 패드에 표시된 4자리 연결 코드를 입력합니다.
-4. 패드에서 앱을 나가면 수신을 중지합니다. 앱을 다시 열면 연결 방식을 선택할 수 있습니다.
+Android 9 이상 패드에 최신 SidePad.apk를 설치합니다.
 
-아이폰 앱, Mac 중계와 USB 디버깅이 필요하지 않습니다. 보호된 영상과 패드 터치로 아이폰 조작은 지원하지 않습니다. 게스트 Wi-Fi의 기기 격리나 멀티캐스트 차단은 기기 검색을 방해할 수 있습니다.
+1. Mac 또는 아이폰과 안드로이드 패드를 같은 네트워크에 연결합니다.
+2. 패드에서 SidePad를 열고 ‘Mac · 아이폰 화면 미러링’을 선택합니다.
+3. Mac 또는 아이폰의 제어 센터 → 화면 미러링 → ‘SidePad · 패드 모델명’을 선택합니다.
+4. 암호를 요청하면 패드에 현재 표시된 4자리 코드를 입력합니다. 수신기를 다시 열면 코드가 바뀔 수 있습니다.
+5. Mac에서 연결이 멈추면 취소하고 기기를 다시 선택하세요. ‘암호 기억’을 끄고 현재 코드를 입력하세요.
+6. 패드에서 앱을 나가면 수신이 중지됩니다.
+
+별도 송신 앱, USB 케이블이나 디버깅이 필요하지 않습니다. 게스트 Wi-Fi 기기 격리나 멀티캐스트 차단으로 검색이 안 될 수 있습니다. 보호된 영상과 패드 터치로 송신 기기 조작은 지원하지 않습니다.
 
 ### Mac USB 모니터
 
@@ -78,11 +82,11 @@ Mac에서 **중지**를 누른 경우에는 같은 연결의 재시도가 중지
 
 ### 앱 업데이트
 
-실행 시와 6시간마다 공식 배포를 자동 확인합니다. 새 버전이 있으면 Mac 창과 SidePad 메뉴에 **업데이트 가능 · 버전**이 표시됩니다. **나중에**를 선택해도 표시는 유지되며, 자동 확인 실패 시 확인 창을 띄우지 않습니다.
+실행 시와 6시간마다 공식 배포를 자동 확인합니다. 새 버전이 있으면 Mac 창과 SidePad 메뉴에 **업데이트 가능 · 버전**이 표시됩니다. **나중에**를 선택해도 표시는 유지되며, 확인에 실패하면 기존 표시를 유지하고 15분 간격으로 재시도합니다.
 
-**업데이트 가능** 또는 **업데이트 확인**을 누르면 최신 정보를 확인하고, **업데이트 설치**로 다운로드·설치·재실행합니다. 기존 설정을 유지하고, 연결된 패드 앱도 함께 설치·업데이트합니다. Mac 앱과 Android 앱은 같은 버전을 사용하세요.
+Mac 앱에서 업데이트 확인 → 업데이트 설치를 누르면 앱을 교체하고 다시 엽니다. USB로 연결된 패드 앱은 Mac의 연결 시작 시 자동으로 설치한 뒤 버전을 확인합니다. 패드가 Wi-Fi 미러링 화면이면 자동 전환을 보류합니다. 무선 사용을 마치고 Mac에서 연결 시작을 누르세요. 패드 1.14부터는 연결 방식 화면을 열 때도 GitHub의 정식 APK를 확인합니다. 확인에 성공하면 6시간, 실패하면 15분 뒤부터 다시 확인합니다. 새 버전이 있으면 ‘업데이트 받기’를 눌러 브라우저에서 내려받고 안드로이드 설치 화면에서 승인하세요. 기존 앱은 삭제하지 마세요.
 
-업데이트 확인에는 인터넷이 필요합니다. 공식 GitHub의 최신 정식 배포만 확인하며 파일 크기, SHA-256, 앱 식별자·버전·서명을 검사한 뒤 교체합니다. 확인·다운로드·검증 실패 시 기존 앱을 유지하며, 교체 실패 시 이전 앱을 복원합니다. 앱과 앱이 있는 폴더에 쓰기 권한이 필요합니다. 다운로드와 설치는 사용자가 버튼을 눌러 시작합니다.
+업데이트 확인에는 인터넷이 필요합니다. Mac은 공식 GitHub의 최신 정식 배포만 확인하며 파일 크기, SHA-256, 앱 식별자·버전·서명을 검사한 뒤 교체합니다. 확인·다운로드·검증 실패 시 기존 앱을 유지하며, 교체 실패 시 이전 앱을 복원합니다. 앱과 앱이 있는 폴더에 쓰기 권한이 필요합니다. 다운로드와 설치는 사용자가 버튼을 눌러 시작합니다.
 
 ### 화면 기록 승인이 켜져 있는데 연결되지 않을 때
 
@@ -102,7 +106,7 @@ Mac 앱은 로컬 개발용 서명이며 Apple 공증을 받지 않았습니다.
 
 실행 후에는 **SidePad → 실행 승인 설정 열기…** 메뉴를 사용할 수 있습니다. 앱 하단의 **설치·사용 안내** 또는 **설치·권한 안내…** 메뉴는 같은 안내 문서를 엽니다. 이 기능은 설정 화면만 열며, 실제 실행 승인은 사용자가 직접 선택합니다.
 
-Mac 앱은 USB 디버깅을 허용한 연결 기기에 포함된 Android APK를 자동 설치·업데이트합니다. **Mac 앱만 설치하는 경우와 두 앱을 직접 설치하는 경우 모두 패드의 개발자 옵션·USB 디버깅이 필요합니다.** 현재 USB 전송이 ADB를 사용하기 때문이며, APK를 직접 설치해도 이 조건은 같습니다.
+Mac 앱은 USB 디버깅을 허용한 연결 기기에 포함된 Android APK를 자동 설치·업데이트합니다. **USB 화면 전송에는 두 앱의 설치 방법과 관계없이 패드의 개발자 옵션·USB 디버깅이 필요합니다.** 현재 USB 전송이 ADB를 사용하기 때문이며, APK를 직접 설치해도 이 조건은 같습니다.
 
 ### 자동 화면 설정과 연결 확인
 
@@ -155,7 +159,7 @@ Mac system audio → dedicated USB channel → Android AudioTrack → built-in s
 
 연결이 없으면 커서 위치·이미지 타이머를 중지합니다. 움직임이 없거나 패드 밖에 있으면 위치 패킷은 약 10Hz 연결 확인용으로 줄이고, Android는 동일 위치·표시 상태의 중복 합성 작업을 생략합니다. UI의 **표시 fps**는 패드의 렌더링 콜백으로 계산한 최근 표시 속도이며, 정지 화면에서는 0에 가까울 수 있습니다. **패드 디코딩**은 패드 디코더 입력부터 출력 버퍼 준비까지, **USB 왕복**은 커서 채널 통신 시간을 나타냅니다. 어느 값도 손가락부터 화면 빛까지의 전체 지연은 아닙니다. 디코딩 시간은 입력과 출력 준비 시각으로 측정하며, 드라이버의 렌더링 시각 보고나 늦게 실행된 콜백에 영향을 받지 않습니다. 화면 합성 시간은 포함하지 않습니다.
 
-화면 캡처 표면 풀은 3개이며 인코더 대기는 최대 2개로 제한합니다. 100ms 넘게 지난 캡처 프레임은 인코딩 전에 제외합니다. Android 출력은 밀린 영상에서 최신 프레임을 표시합니다. 정지 화면의 실제 fps는 화면 변경량에 따라 낮아집니다.
+Mac은 화면 캡처 버퍼 4개 중 최대 2개를 인코더에 전달합니다. 인코더가 바쁘면 아직 압축하지 않은 최신 화면 하나를 보관해 다음 순서에 전송합니다. Android는 USB 영상 수신 배열을 재사용합니다. Android 출력은 밀린 영상에서 최신 프레임을 표시합니다. 정지 화면의 실제 fps는 화면 변경량에 따라 낮아집니다.
 
 ## 빌드
 
@@ -166,6 +170,7 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 17)
 export ANDROID_SDK_ROOT="$HOME/Library/Android/sdk"
 # Android SDK command-line tools의 sdkmanager로 설치:
 sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
+python3 android/airplay/prepare_engine.py --download
 bash build.sh
 ```
 
@@ -196,6 +201,10 @@ bash tests/run.sh
 확장 모니터 생성은 비공개 CoreGraphics API를 사용합니다. macOS 업데이트에 따라 달라질 수 있으며 생성이 안 되면 **화면 복제**를 선택할 수 있습니다. 글로벌 커서 이미지 API도 deprecated 상태여서 사용할 수 없으면 기본 화살표를 사용합니다. DRM 콘텐츠는 macOS 캡처 제한의 영향을 받습니다. DisplayLink나 Apple Sidecar의 공식 구현 또는 호환 드라이버가 아닙니다.
 
 ## 참고 자료
+
+- [Tab Display의 최신 화면 우선 처리](https://github.com/AlexKGwyn/tab-display)
+- [scrcpy의 영상 버퍼링 설정](https://github.com/Genymobile/scrcpy/blob/master/doc/video.md)
+- [Android AirPlay 수신 엔진 v0.0.36](https://github.com/jqssun/android-airplay-server/releases/tag/v0.0.36)
 
 - [Apple ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos)
 - [ScreenCaptureKit queueDepth](https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/queuedepth)

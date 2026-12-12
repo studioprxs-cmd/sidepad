@@ -15,6 +15,7 @@
     NSString *_currentVersion;
     NSDictionary *_availableInfo;
     NSDate *_lastCheck;
+    BOOL _lastCheckFailed;
 }
 - (instancetype)init {
     NSURLSessionConfiguration *config=NSURLSessionConfiguration.ephemeralSessionConfiguration;
@@ -42,7 +43,8 @@
 }
 - (void)check { [self checkPresentingResult:YES]; }
 - (void)checkInBackground {
-    if(_lastCheck && -_lastCheck.timeIntervalSinceNow<6*60*60)return;
+    NSTimeInterval cooldown = _lastCheckFailed ? 15*60 : 6*60*60;
+    if(_lastCheck && -_lastCheck.timeIntervalSinceNow < cooldown)return;
     [self checkPresentingResult:NO];
 }
 - (void)checkPresentingResult:(BOOL)present {
@@ -55,6 +57,7 @@
         NSDictionary *info=valid ? PDUpdateInfo([NSJSONSerialization JSONObjectWithData:data options:0 error:nil]) : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             self->_busy=NO;
+            self->_lastCheckFailed = !info;
             if(!info){
                 // A failed automatic check is silent and never erases a known update.
                 [self publishState];
@@ -69,7 +72,7 @@
             }
             self->_busy=YES;[self publishState];
             NSAlert *alert=[NSAlert new]; alert.messageText=[NSString stringWithFormat:@"SidePad %@ 업데이트",info[@"version"]];
-            alert.informativeText=[NSString stringWithFormat:@"현재 버전 %@\n\n설정은 유지됩니다. 설치가 끝나면 Mac 앱을 다시 열고, 연결된 패드 앱도 업데이트합니다. 화면 연결은 잠시 중지됩니다.",self->_currentVersion];
+            alert.informativeText=[NSString stringWithFormat:@"현재 버전 %@\n\n설정은 유지됩니다. 설치가 끝나면 Mac 앱을 다시 열고, USB로 연결된 패드 앱도 업데이트합니다. Wi-Fi 미러링 중이면 종료 후 ‘연결 시작’을 누르세요. USB 연결은 잠시 중지됩니다.",self->_currentVersion];
             [alert addButtonWithTitle:@"업데이트 설치"]; [alert addButtonWithTitle:@"나중에"];
             if ([alert runModal]!=NSAlertFirstButtonReturn) { self->_busy=NO; [self publishState]; return; }
             [self install:info];

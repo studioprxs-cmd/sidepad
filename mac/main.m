@@ -14,6 +14,7 @@
 #import "Dashboard.h"
 #import "ReceiverInfo.h"
 #import "StreamTuning.h"
+#import "VideoTransport.h"
 #import "ControlPacket.h"
 #import "CursorImage.h"
 #import <os/log.h>
@@ -47,16 +48,7 @@ static void PDLog(NSString *message) { NSLog(@"PadDisplay: %@", message); }
 - (instancetype)init { if ((self = [super init])) { _fd = -1; _lock = [NSLock new]; } return self; }
 - (BOOL)packet:(uint8_t)type data:(NSData *)data {
     [_lock lock];
-    BOOL ok = _fd >= 0;
-    uint32_t length = htonl((uint32_t)data.length);
-    uint8_t header[5]; header[0] = type; memcpy(header+1, &length, 4);
-    NSMutableData *packet = [NSMutableData dataWithBytes:header length:5]; [packet appendData:data];
-    const char *bytes = packet.bytes; size_t offset = 0;
-    while (offset < packet.length && ok) {
-            ssize_t result = send(_fd, bytes+offset, packet.length-offset, 0);
-            if (result < 0 && errno == EINTR) continue;
-            if (result <= 0) { ok = NO; break; } offset += result;
-    }
+    BOOL ok = PDWritePacket(_fd, type, data);
     if (!ok && _fd >= 0) { shutdown(_fd, SHUT_RDWR); close(_fd); _fd = -1; }
     [_lock unlock]; return ok;
 }
@@ -75,7 +67,7 @@ static void PDLog(NSString *message) { NSLog(@"PadDisplay: %@", message); }
 @class PDApp;
 @interface PDCapture : NSObject <SCStreamOutput, SCStreamDelegate> {
 @public VTCompressionSessionRef encoder;
-    atomic_int pending;
+    PDFrameWindow *frames;
     atomic_bool running;
     uint64_t frameNumber;
 }
@@ -90,6 +82,7 @@ static void PDLog(NSString *message) { NSLog(@"PadDisplay: %@", message); }
 @property uint64_t encodedFrames, encodedBytes;
 @property uint64_t audioFrames;
 - (BOOL)prepareEncoder;
+- (void)submitScreen:(id)buffer;
 - (void)stop;
 - (void)encoded:(CMSampleBufferRef)sample status:(OSStatus)status;
 - (void)sendAudio:(CMSampleBufferRef)sample;
@@ -162,10 +155,13 @@ static void PDLog(NSString *message) { NSLog(@"PadDisplay: %@", message); }
 static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoFlags flags, CMSampleBufferRef sample) {
     PDCapture *capture = (__bridge PDCapture *)refcon;
     @autoreleasepool { [capture encoded:sample status:status]; }
-    atomic_fetch_sub(&capture->pending, 1);
+    // VideoToolbox may invoke this on another thread or synchronously.
+    dispatch_async(capture.queue, ^{
+        if (atomic_load(&capture->running)) [capture submitScreen:[capture->frames complete]];
+    });
 }
 @implementation PDCapture
-- (instancetype)init { if ((self = [super init])) { atomic_init(&pending, 0); atomic_init(&running, false); _queue = dispatch_queue_create("studio.prxs.paddisplay.capture", DISPATCH_QUEUE_SERIAL); _audioQueue=dispatch_queue_create("studio.prxs.paddisplay.audio",dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,QOS_CLASS_USER_INTERACTIVE,0)); } return self; }
+- (instancetype)init { if ((self = [super init])) { frames = [PDFrameWindow new]; atomic_init(&running, false); _queue = dispatch_queue_create("studio.prxs.paddisplay.capture", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,QOS_CLASS_USER_INITIATED,0)); _audioQueue=dispatch_queue_create("studio.prxs.paddisplay.audio",dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,QOS_CLASS_USER_INTERACTIVE,0)); } return self; }
 - (BOOL)prepareEncoder {
     NSDictionary *spec = @{(__bridge NSString *)kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder:@YES,
         (__bridge NSString *)kVTVideoEncoderSpecification_EnableLowLatencyRateControl:@YES};
@@ -195,16 +191,22 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
         NSNumber *status = info[SCStreamFrameInfoStatus];
         if (status && status.integerValue != SCFrameStatusComplete) return;
     }
-    CVPixelBufferRef pixel = CMSampleBufferGetImageBuffer(sample);
-    if (!pixel || atomic_load(&pending) >= 2) return;
-    double age=CMTimeGetSeconds(CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()),CMSampleBufferGetPresentationTimeStamp(sample)));
-    if(isfinite(age) && age>.1)return;
-    BOOL keyframe = !_app.peer.configured || frameNumber % _fps == 0;
-    NSDictionary *options = keyframe ? @{(__bridge NSString *)kVTEncodeFrameOptionKey_ForceKeyFrame:@YES} : nil;
-    atomic_fetch_add(&pending, 1); frameNumber++;
-    OSStatus result = VTCompressionSessionEncodeFrame(encoder, pixel, CMSampleBufferGetPresentationTimeStamp(sample),
-        CMTimeMake(1, _fps), (__bridge CFDictionaryRef)options, NULL, NULL);
-    if (result != noErr) { atomic_fetch_sub(&pending, 1); PDLog([NSString stringWithFormat:@"Encode failed: %d", (int)result]); }
+    if (!CMSampleBufferGetImageBuffer(sample)) return;
+    [self submitScreen:[frames offer:(__bridge id)sample]];
+}
+- (void)submitScreen:(id)buffer {
+    while (buffer && atomic_load(&running) && encoder) {
+        CMSampleBufferRef sample = (__bridge CMSampleBufferRef)buffer;
+        BOOL keyframe = !_app.peer.configured || frameNumber % _fps == 0;
+        NSDictionary *options = keyframe ? @{(__bridge NSString *)kVTEncodeFrameOptionKey_ForceKeyFrame:@YES} : nil;
+        ++frameNumber;
+        OSStatus result = VTCompressionSessionEncodeFrame(encoder, CMSampleBufferGetImageBuffer(sample),
+            CMSampleBufferGetPresentationTimeStamp(sample), CMTimeMake(1, _fps),
+            (__bridge CFDictionaryRef)options, NULL, NULL);
+        if (result == noErr) return;
+        PDLog([NSString stringWithFormat:@"Encode failed: %d", (int)result]);
+        buffer = [frames complete];
+    }
 }
 - (void)encoded:(CMSampleBufferRef)sample status:(OSStatus)status {
     if (status || !sample || !atomic_load(&running)) return;
@@ -215,7 +217,11 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
         NSDictionary *a = (__bridge NSDictionary *)CFArrayGetValueAtIndex(attachments, 0);
         key = ![a[(__bridge NSString *)kCMSampleAttachmentKey_NotSync] boolValue];
     }
-    NSMutableData *output = [NSMutableData data];
+    CMBlockBufferRef block = CMSampleBufferGetDataBuffer(sample);
+    if (!block) return;
+    size_t size = CMBlockBufferGetDataLength(block);
+    if (!size || size > 8*1024*1024) return;
+    NSMutableData *output = [NSMutableData dataWithCapacity:size + (key ? 256 : 0)];
     const uint8_t prefix[] = {0, 0, 0, 1};
     CMFormatDescriptionRef format = CMSampleBufferGetFormatDescription(sample);
     int headerLength = 4;
@@ -235,16 +241,14 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
         [output appendData:spsData]; [output appendData:ppsData];
     }
     if (!peer.configured) return;
-    CMBlockBufferRef block = CMSampleBufferGetDataBuffer(sample);
-    size_t size = CMBlockBufferGetDataLength(block);
-    NSMutableData *buffer = [NSMutableData dataWithLength:size];
-    if (CMBlockBufferCopyDataBytes(block, 0, size, buffer.mutableBytes) != noErr) return;
-    const uint8_t *data = buffer.bytes; size_t offset = 0;
-    while (offset + headerLength <= size) {
-        uint32_t length = 0;
-        for (int i = 0; i < headerLength; i++) length = (length << 8) | data[offset+i];
-        offset += headerLength; if (!length || length > size-offset) return;
-        [output appendBytes:prefix length:4]; [output appendBytes:data+offset length:length]; offset += length;
+    char *bytes = NULL;
+    size_t contiguous = 0;
+    if (CMBlockBufferGetDataPointer(block, 0, &contiguous, NULL, &bytes) == noErr && contiguous == size) {
+        if (!PDAppendNALs(output, (const uint8_t *)bytes, size, headerLength)) return;
+    } else {
+        NSMutableData *copy = [NSMutableData dataWithLength:size];
+        if (CMBlockBufferCopyDataBytes(block, 0, size, copy.mutableBytes) != noErr ||
+            !PDAppendNALs(output, copy.bytes, size, headerLength)) return;
     }
     uint64_t sendStart=PDClockNS();
     if ([peer packet:2 data:output]) { _encodedFrames++; _encodedBytes += output.length;
@@ -290,6 +294,7 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
     SCStream *oldStream = _stream; _stream = nil;
     [oldStream stopCaptureWithCompletionHandler:^(NSError *error) { }];
     dispatch_sync(_queue, ^{
+        [self->frames clear];
         if (self->encoder) { VTCompressionSessionCompleteFrames(self->encoder, kCMTimeInvalid); VTCompressionSessionInvalidate(self->encoder); CFRelease(self->encoder); self->encoder = NULL; }
     });
     dispatch_sync(_audioQueue,^{});
@@ -323,10 +328,12 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
     NSString *version=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
     NSTextField *versionLabel=PDText(version,11,NSFontWeightMedium); versionLabel.textColor=NSColor.secondaryLabelColor;
     NSStackView *brand=PDStack(@[PDText(@"SidePad",25,NSFontWeightSemibold),versionLabel],NSUserInterfaceLayoutOrientationHorizontal,9);
-    NSTextField *subtitle=PDText(@"USB-C로 이어지는 두 번째 화면",12,NSFontWeightRegular); subtitle.textColor=NSColor.secondaryLabelColor;
+    NSTextField *subtitle=PDText(@"USB-C 확장 모니터 · Wi-Fi 화면 미러링",12,NSFontWeightRegular); subtitle.textColor=NSColor.secondaryLabelColor;
     NSStackView *titles=PDStack(@[brand,subtitle],NSUserInterfaceLayoutOrientationVertical,3);
     _updateButton=PDAction(@"업데이트 확인",@"arrow.triangle.2.circlepath",self,@selector(checkUpdates:));
-    NSStackView *header=PDStack(@[icon,titles,PDSpacer(),_updateButton],NSUserInterfaceLayoutOrientationHorizontal,12);
+    NSButton *airplay=PDAction(@"Wi-Fi 미러링",@"airplayvideo",self,@selector(airPlayGuide:));
+    airplay.toolTip=@"패드의 AirPlay 연결 방법과 Mac 디스플레이 설정을 엽니다.";
+    NSStackView *header=PDStack(@[icon,titles,PDSpacer(),airplay,_updateButton],NSUserInterfaceLayoutOrientationHorizontal,12);
 
     PDCard *connection=[PDCard new]; connection.translatesAutoresizingMaskIntoConstraints=NO; connection.tinted=YES;
     _connectionArtwork=[PDConnectionArtwork new]; _connectionArtwork.translatesAutoresizingMaskIntoConstraints=NO;
@@ -440,7 +447,7 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
         BOOL available=app.updater.availableVersion!=nil;
         app.updateButton.image=[NSImage imageWithSystemSymbolName:available ? @"arrow.down.circle.fill" : @"arrow.triangle.2.circlepath" accessibilityDescription:nil];
         app.updateButton.contentTintColor=available ? NSColor.controlAccentColor : nil;
-        app.updateButton.toolTip=available ? @"새 버전이 준비되었습니다. 눌러 확인하고 설치하세요." : @"실행 시와 6시간마다 새 버전을 자동으로 확인합니다.";
+        app.updateButton.toolTip=available ? @"새 버전이 준비되었습니다. 눌러 확인하고 설치하세요." : @"실행 시와 6시간마다 새 버전을 확인합니다. 확인 실패 시 15분 뒤 다시 시도합니다.";
         for(NSMenuItem *item in app.updateMenuItems)item.title=[title stringByAppendingString:@"…"];
     };
     NSMenu *main = [NSMenu new], *application = [NSMenu new]; NSMenuItem *root = [NSMenuItem new]; root.submenu = application; [main addItem:root];
@@ -460,9 +467,9 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
     [_window makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES];
     [self listen];
     _timer = [NSTimer scheduledTimerWithTimeInterval:1 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
-    _updateTimer=[NSTimer scheduledTimerWithTimeInterval:6*60*60 repeats:YES block:^(NSTimer *timer){[weakSelf.updater checkInBackground];}];
+    _updateTimer=[NSTimer scheduledTimerWithTimeInterval:15*60 repeats:YES block:^(NSTimer *timer){[weakSelf.updater checkInBackground];}];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC),dispatch_get_main_queue(),^{[weakSelf.updater checkInBackground];});
-    if (![[NSProcessInfo processInfo].arguments containsObject:@"--no-auto"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self start:nil]; });
+    if (![[NSProcessInfo processInfo].arguments containsObject:@"--no-auto"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (!self.generation) [self startUSBQuietly:YES]; });
 }
 - (void)applicationDidBecomeActive:(NSNotification *)notification { [_updater checkInBackground]; }
 - (void)show:(id)sender { [_window makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES]; }
@@ -476,6 +483,8 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
     NSMenuItem *update=[menu addItemWithTitle:@"업데이트 확인…" action:@selector(checkUpdates:) keyEquivalent:@""];
     update.target=self;
     [_updateMenuItems addObject:update];
+    NSMenuItem *wireless=[menu addItemWithTitle:@"Wi-Fi 미러링 안내…" action:@selector(airPlayGuide:) keyEquivalent:@""];
+    wireless.target=self;
     NSMenuItem *security = [menu addItemWithTitle:@"실행 승인 설정 열기…" action:@selector(securitySettings:) keyEquivalent:@""];
     security.target = self;
     NSMenuItem *guide = [menu addItemWithTitle:@"설치·권한 안내…" action:@selector(setupGuide:) keyEquivalent:@""];
@@ -486,6 +495,15 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
     repair.target=self;
 }
 - (void)checkUpdates:(id)sender { [self show:nil]; [_updater check]; }
+- (void)airPlayGuide:(id)sender {
+    [self show:nil];
+    NSAlert *guide=[NSAlert new];
+    guide.messageText=@"Mac 화면을 패드에 무선으로 표시하기";
+    guide.informativeText=@"1. Mac과 패드를 같은 네트워크에 연결하세요. Mac은 유선 LAN도 됩니다.\n2. 패드에서 SidePad를 열고 ‘Mac · 아이폰 화면 미러링’을 선택하세요.\n3. Mac 제어 센터의 ‘화면 미러링’에서 SidePad를 선택하세요. 디스플레이 설정의 추가 버튼으로도 연결할 수 있습니다.\n\n암호 요청 시 패드에 표시된 4자리를 입력하세요. 연결이 멈추면 취소하고 ‘암호 기억’을 끈 채 다시 시도하세요.\n\n무선 연결은 macOS에서 관리합니다. 이 창의 ‘연결 시작’은 USB용입니다.";
+    [guide addButtonWithTitle:@"디스플레이 설정 열기"];
+    [guide addButtonWithTitle:@"닫기"];
+    if ([guide runModal]==NSAlertFirstButtonReturn) [self displays:nil];
+}
 - (void)support:(id)sender {
     NSAlert *alert=[NSAlert new]; alert.messageText=@"버그 신고 및 문의";
     alert.informativeText=@"studio.prxs@gmail.com\n\n오류, 연결 문제, 기능 제안을 보내 주세요. Mac·패드의 SidePad 버전, 기종과 운영체제 버전, 증상과 재현 순서를 함께 알려 주시면 확인에 도움이 됩니다.";
@@ -671,7 +689,7 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
         [self adb:@[@"-s",serial,@"reverse",@"--no-rebind",endpoint,endpoint] error:nil];
     }
 }
-- (BOOL)connectUSBWithForeground:(NSString *)foreground generation:(NSUInteger)generation {
+- (BOOL)connectUSBWithForeground:(NSString *)foreground generation:(NSUInteger)generation automatic:(BOOL)automatic {
     if(!_adbPath){[self updateStatus:@"Mac에 ADB가 설치되어 있지 않습니다. ‘설치·사용 안내’에서 설치 방법을 확인해 주세요."];return NO;}
     BOOL failed = NO; NSString *devices = [self adb:@[@"devices",@"-l"] error:&failed];
     BOOL unauthorized=NO,offline=NO;
@@ -692,22 +710,41 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
     if (serials.count > 1 && ![serials containsObject:_serial ?: @""]) { [self updateStatus:@"안드로이드 기기가 여러 대입니다. 사용할 패드만 연결해 주세요."]; return NO; }
     NSString *selectedSerial = [serials containsObject:_serial ?: @""] ? _serial : serials[0];
     _serial = selectedSerial;
+    NSInteger required = [[[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"] integerValue];
+    NSArray *versionCommand = @[@"-s",_serial,@"shell",@"cmd",@"package",@"list",@"packages",@"--show-versioncode",@"studio.prxs.paddisplay"];
+    NSInteger installed = PDAndroidVersionCode([self adb:versionCommand error:&failed]);
+    if (installed > required) {
+        [self updateStatus:@"패드 앱이 더 최신입니다. Mac에서 업데이트 확인을 눌러 주세요."];
+        return NO;
+    }
+    if (automatic) {
+        NSString *activities = [self adb:@[@"-s",_serial,@"shell",@"dumpsys",@"activity",@"activities",@"studio.prxs.paddisplay"] error:nil];
+        if (PDAirPlayInForeground(activities)) {
+            [self updateStatus:installed == required ? @"패드에서 Wi-Fi 미러링을 사용 중입니다. USB로 전환하려면 연결 시작을 누르세요." :
+                @"Wi-Fi 미러링을 유지했습니다. 종료 후 연결 시작을 누르면 패드 앱을 업데이트합니다."];
+            return NO;
+        }
+    }
+    if (self.quitting || generation != self.generation) return NO;
     [self adb:@[@"-s",_serial,@"reverse",@"tcp:28765",@"tcp:28765"] error:&failed];
     if (failed) { [self updateStatus:@"USB 화면 전송 경로를 연결하지 못했습니다."]; return NO; }
     [self adb:@[@"-s",_serial,@"reverse",@"tcp:28766",@"tcp:28766"] error:&failed];
     if (failed) { [self updateStatus:@"USB 커서 전송 경로를 연결하지 못했습니다."]; return NO; }
     [self adb:@[@"-s",_serial,@"reverse",@"tcp:28767",@"tcp:28767"] error:&failed];
     if(failed){[self updateStatus:@"USB 소리 전송 경로를 연결하지 못했습니다."];return NO;}
-    NSString *installed = [self adb:@[@"-s",_serial,@"shell",@"pm",@"path",@"studio.prxs.paddisplay"] error:&failed];
-    NSString *versions = [self adb:@[@"-s",_serial,@"shell",@"cmd",@"package",@"list",@"packages",@"--show-versioncode",@"studio.prxs.paddisplay"] error:nil];
-    NSString *requiredVersion = [@"versionCode:" stringByAppendingString:[[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"]];
-    NSString *versionPattern=[NSString stringWithFormat:@"(?:^|\\s)%@(?:\\s|$)",requiredVersion];
-    if (![installed containsString:@"package:"] || [versions rangeOfString:versionPattern options:NSRegularExpressionSearch].location==NSNotFound) {
+    if (installed != required) {
+        if (self.quitting || generation != self.generation) return NO;
         NSString *apk = [[NSBundle mainBundle] pathForResource:@"SidePad" ofType:@"apk"];
         if (!apk) { [self updateStatus:@"패드 앱 설치 파일을 찾을 수 없습니다."]; return NO; }
         [self updateStatus:@"패드 앱을 설치하고 있습니다…"];
         [self adb:@[@"-s",_serial,@"install",@"--no-incremental",@"-r",apk] error:&failed];
         if (failed) { [self updateStatus:@"패드 앱 설치 실패. 패드의 설치 허용 화면을 확인하세요."]; return NO; }
+        NSInteger actual = PDAndroidVersionCode([self adb:versionCommand error:&failed]);
+        if (failed || actual != required) {
+            [self updateStatus:@"패드 앱 업데이트를 확인하지 못했습니다. USB 연결을 확인하고 다시 시도하세요."];
+            return NO;
+        }
+        os_log(OS_LOG_DEFAULT, "SidePad Android update verified build=%{public}ld", (long)actual);
     }
     if (self.quitting || generation != self.generation) return NO;
     [self adb:@[@"-s",_serial,@"shell",@"input",@"keyevent",@"KEYCODE_WAKEUP"] error:nil];
@@ -761,7 +798,8 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
     if ([_displayLayout restoreForDevice:_layoutDevice display:_targetDisplay]) PDLog(@"Restored saved display arrangement");
     PDLog([NSString stringWithFormat:@"Verified display logical=%dx%d native pixels=%dx%d",logicalWidth,logicalHeight,width,height]); return YES;
 }
-- (void)start:(id)sender {
+- (void)start:(id)sender { [self startUSBQuietly:NO]; }
+- (void)startUSBQuietly:(BOOL)automatic {
     if (_active || _starting) return;
     if (_screenCaptureDenied) {
         [self updateStatus:@"화면 기록 승인이 필요합니다. 켜져 있는데도 연결되지 않으면 SidePad 메뉴의 ‘화면 기록 승인 복구’를 누른 뒤 재실행해 주세요."];
@@ -777,7 +815,7 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
     NSString *foreground = [_foregroundSession prepareLaunch];
     NSUInteger connectionGeneration = ++_generation;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
-        BOOL connected = [self connectUSBWithForeground:foreground generation:connectionGeneration];
+        BOOL connected = [self connectUSBWithForeground:foreground generation:connectionGeneration automatic:automatic];
         dispatch_async(dispatch_get_main_queue(), ^{
             if (connectionGeneration != self.generation) return;
             if (!connected || self.quitting) { self.starting = NO; self.startButton.enabled = YES; self.stopButton.enabled = NO; self.mode.enabled=YES; self.resolution.enabled=YES; self.rate.enabled=YES; [self updateDashboard]; return; }
@@ -824,9 +862,8 @@ static void PDEncoded(void *refcon, void *source, OSStatus status, VTEncodeInfoF
                 PDCapture *capture = [PDCapture new]; capture.app = self; capture.width = width; capture.height = height; capture.fps = fps;
                 if (![capture prepareEncoder]) { [self stop:nil]; [self updateStatus:@"H.264 영상 인코더를 시작하지 못했습니다."]; return; }
                 SCStreamConfiguration *config = [SCStreamConfiguration new]; config.width = width; config.height = height;
-                // ScreenCaptureKit needs at least three reusable surfaces; one stalls capture
-                // while VideoToolbox retains the first surface. Encoding is still bounded to two.
-                config.minimumFrameInterval = CMTimeMake(1,fps); config.queueDepth = 3; config.showsCursor = NO;
+                // Two in flight, one replaceable latest frame and one writable surface.
+                config.minimumFrameInterval = CMTimeMake(1,fps); config.queueDepth = 4; config.showsCursor = NO;
                 config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
                 config.colorSpaceName = kCGColorSpaceSRGB; config.capturesAudio = self.audioEnabled;
                 config.sampleRate=48000;config.channelCount=2;config.excludesCurrentProcessAudio=YES;capture.configuration=config;

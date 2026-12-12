@@ -1,20 +1,24 @@
 # SidePad AirPlay
 
-SidePad 1.12 is a stable app release and includes an opt-in AirPlay screen-mirroring receiver as a preview feature. The stable app release is available through the Mac updater; the AirPlay validation limits below still apply.
-The iPhone uses Control Centre → Screen Mirroring; no iOS SidePad application,
-Mac relay, Android developer mode, or USB cable is required for this mode.
+SidePad includes an opt-in AirPlay screen-mirroring receiver. The validation limits below still apply.
+Mac and iPhone senders use Control Centre → Screen Mirroring. No sender app,
+Android developer mode or USB cable is required for this mode.
 
 ## Use
 
-1. Connect the iPhone and Android tablet to the same local Wi-Fi network.
+1. Connect the sender and Android tablet to the same local network.
    Guest networks with client isolation or multicast blocking may prevent discovery.
-2. Open SidePad on the tablet and select **아이폰 화면 미러링**.
-3. On the iPhone, select **SidePad · [tablet model]** in Screen Mirroring.
-4. The tablet always displays a four-digit connection code while waiting.
-   If the iPhone asks for an AirPlay password, enter that code.
+2. Open SidePad on the tablet and select **Mac · 아이폰 화면 미러링**.
+3. On the sender, select **SidePad · [tablet model]** in Screen Mirroring.
+4. If prompted, enter the current four-digit code from the tablet. Restarting
+   the receiver may change this code. On a Mac retry, leave Remember Password off.
 5. Leaving the tablet activity stops discovery, streaming sockets and audio output.
-   Opening SidePad from its icon always shows the connection-mode menu first,
-   including after returning from a background receiver. Back also returns to it.
+   Opening the icon or pressing Back returns to the mode chooser.
+
+The Android chooser checks official GitHub release metadata at most every six hours after success, or 15 minutes after failure. It only opens the versioned APK in the browser on request.
+
+When the tablet's AirPlay activity is in front, automatic Mac startup defers
+USB installation and launch. Use the Mac Connect button after wireless use.
 
 USB mode remains available. The Mac's existing explicit `.MainActivity` launch,
 token, cursor, input and audio protocol are preserved. Android launcher entry now
@@ -24,12 +28,13 @@ points to `.HomeActivity`; the separate `.AirPlayActivity` is not exported.
 
 - Screen mirroring and its audio; optional pure AirPlay audio uses the same engine.
 - H.264 video, hardware decoder preferred, software fallback when available.
-- Advertised 1920×1080 / up to 60 fps. iOS chooses the actual stream dimensions
+- Advertised 1920×1080 / up to 60 fps. the sender chooses the actual stream dimensions
   and frame rate; portrait and landscape streams are fitted without stretching.
 - Immediate decoded-frame rendering, bounded compressed queue and coalesced wakeups.
+  Polling stops after the final output. New input wakes the worker immediately.
   Encoded-frame overflow resumes at an IDR with cached SPS/PPS, never by feeding
   dependent P-frames into a fresh decoder.
-- Native Oboe audio output with the engine's adaptive buffer.
+- Native Oboe audio output with the engine's adaptive buffer. AAC-LC/ELD can fall back to the bundled software decoder if MediaCodec cannot start.
 - Per-install persistent receiver identity and key, PIN-required pairing.
 - No background receiver service, automatic boot start, overlay or storage permission.
 - HLS URL playback, DRM-protected video and controlling the iPhone from tablet
@@ -38,8 +43,8 @@ points to `.HomeActivity`; the separate `.AirPlayActivity` is not exported.
 
 ## Build
 
-The prototype imports **only four native libraries per ABI** from the official
-`jqssun/android-airplay-server` v0.0.31 release APK. The upstream application is
+The receiver imports **only four native libraries per ABI** from the official
+`jqssun/android-airplay-server` v0.0.36 release APK. The upstream application is
 not installed or launched. APK SHA-256 and each native library SHA-256 must match
 `android/airplay/engine.lock.json` before anything is imported. Dependencies are
 arm64-v8a, armeabi-v7a and x86_64; unknown architectures fail with a visible error.
@@ -61,7 +66,7 @@ The AirPlay-enabled Android build and integration are GPL-3.0; see
 `LICENSE-Android-AirPlay`. This does not assert a license change for existing Mac
 source. Upstream notices are included as Android assets and accessible from the
 mode menu. Native engine source is pinned to
-`c8defdd70d7e6a04f4f1b71d353653682d594106`; submodule revisions, OpenSSL and Oboe
+`a46cca0a6a1274e9e33c0e750f0f1c1eb1d881ea`; submodule revisions, OpenSSL and Oboe
 versions are recorded in `engine.lock.json`.
 
 To reproduce the upstream native libraries from source:
@@ -69,7 +74,7 @@ To reproduce the upstream native libraries from source:
 ```sh
 git clone https://github.com/jqssun/android-airplay-server.git
 cd android-airplay-server
-git checkout c8defdd70d7e6a04f4f1b71d353653682d594106
+git checkout a46cca0a6a1274e9e33c0e750f0f1c1eb1d881ea
 git submodule update --init --recursive
 ./gradlew assembleRelease
 ```
@@ -78,7 +83,7 @@ Use the pinned repository's Android SDK/NDK settings, patch tasks and Gradle
 wrapper. Signing can differ while the native source revision remains the same;
 the release-import path intentionally accepts only the official APK hash.
 Before publishing a modified APK, publish the SidePad integration source and the
-complete corresponding native source/dependency notices with it. The release includes a separate complete native source archive
+complete corresponding native source/dependency notices with it. Public releases with AirPlay include a separate complete native source archive
 (`SidePad-AirPlay-engine-source.zip`) and the SidePad integration source archive.
 
 ## Verification
@@ -107,4 +112,4 @@ coded frames with a 1920×886 visible crop. A short receiver-side sample recorde
 steady-state receive-to-render-callback p95 values around 61–94 ms, with a 169 ms
 receive-to-ready startup sample. These are receiver components, not end-to-end
 capture/network/input-to-photon latency, and are not an improvement percentage.
-Other devices, protected content and long-session stability are not validated.
+For the local SidePad 1.13 build, Lenovo TB373FU accepted the update and showed the PIN screen after registering both discovery services. Its RTSP information endpoint responded successfully, and Mac USB mode rendered 2944 × 1840 again after switching back. No iPhone video or audio was streamed in this check. A later 1.13 Mac Studio AirPlay session rendered 1920 × 1080 on the Lenovo. Protected content and long-session stability remain unvalidated.

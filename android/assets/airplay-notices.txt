@@ -1,9 +1,9 @@
 SidePad — AirPlay preview
 
-AirPlay support uses the native engine from android-airplay-server v0.0.31,
+AirPlay support uses the native engine from android-airplay-server v0.0.36,
 Copyright (c) jqssun and contributors, under the GNU GPL version 3.
 Source: https://github.com/jqssun/android-airplay-server
-Exact revision: c8defdd70d7e6a04f4f1b71d353653682d594106
+Exact revision: a46cca0a6a1274e9e33c0e750f0f1c1eb1d881ea
 
 The engine incorporates UxPlay (FDH2, antimof, FD-, dsafa22, Juho Vähä-Herttua
 and contributors), PlayFair (EstebanKubata), llhttp (Fedor Indutny and
